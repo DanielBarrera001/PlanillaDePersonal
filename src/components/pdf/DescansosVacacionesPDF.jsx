@@ -80,9 +80,17 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: '#ffffff',
   },
-  colNombre: { width: '45%', padding: 7, fontSize: 10 },
-  colTipo: { width: '25%', padding: 7, fontSize: 10 },
-  colDetalle: { width: '30%', padding: 7, fontSize: 10 },
+  // Columnas para Descansos (incluye fecha específica en el rango)
+  colDescansoNombre: { width: '40%', padding: 7, fontSize: 10 },
+  colDescansoFecha: { width: '20%', padding: 7, fontSize: 10 },
+  colDescansoTipo: { width: '20%', padding: 7, fontSize: 10 },
+  colDescansoEstado: { width: '20%', padding: 7, fontSize: 10 },
+
+  // Columnas para Vacaciones
+  colVacNombre: { width: '36%', padding: 7, fontSize: 10 },
+  colVacPeriodo: { width: '34%', padding: 7, fontSize: 10 },
+  colVacDetalle: { width: '30%', padding: 7, fontSize: 10 },
+
   emptyText: {
     fontSize: 10,
     color: '#64748b',
@@ -106,7 +114,18 @@ const styles = StyleSheet.create({
   }
 });
 
-const DocumentoAusencias = ({ fecha, descansos, vacaciones, logoUrl }) => (
+const formatearSubtituloRango = (inicio, fin) => {
+  if (inicio && fin) {
+    return inicio === fin
+      ? `Fecha consultada: ${inicio}`
+      : `Período consultado: Del ${inicio} al ${fin}`;
+  }
+  if (inicio) return `Período consultado: Desde ${inicio}`;
+  if (fin) return `Período consultado: Hasta ${fin}`;
+  return 'Todos los registros disponibles';
+};
+
+const DocumentoAusencias = ({ fechaInicio, fechaFin, descansos, vacaciones, logoUrl }) => (
   <Document>
     <Page size="A4" style={styles.page}>
       <View style={styles.header}>
@@ -115,6 +134,7 @@ const DocumentoAusencias = ({ fecha, descansos, vacaciones, logoUrl }) => (
           <View>
             <Text style={styles.businessName}>Centro de Copias La Ranita</Text>
             <Text style={styles.title}>Control de Descansos y Vacaciones</Text>
+            <Text style={styles.subtitle}>{formatearSubtituloRango(fechaInicio, fechaFin)}</Text>
           </View>
         </View>
       </View>
@@ -124,20 +144,22 @@ const DocumentoAusencias = ({ fecha, descansos, vacaciones, logoUrl }) => (
       {descansos.length > 0 ? (
         <View style={styles.table}>
           <View style={[styles.tableRow, styles.tableHeader]}>
-            <Text style={styles.colNombre}>Colaborador</Text>
-            <Text style={styles.colTipo}>Categoría</Text>
-            <Text style={styles.colDetalle}>Estado</Text>
+            <Text style={styles.colDescansoNombre}>Colaborador</Text>
+            <Text style={styles.colDescansoFecha}>Fecha</Text>
+            <Text style={styles.colDescansoTipo}>Categoría</Text>
+            <Text style={styles.colDescansoEstado}>Estado</Text>
           </View>
           {descansos.map((item, idx) => (
             <View style={[styles.tableRow, { backgroundColor: idx % 2 === 1 ? '#f0fdf4' : '#ffffff' }]} key={idx}>
-              <Text style={styles.colNombre}>{item.nombre_persona}</Text>
-              <Text style={styles.colTipo}>{item.empleado_id ? 'Planilla / Formal' : 'Temporal'}</Text>
-              <Text style={styles.colDetalle}>Descanso Programado</Text>
+              <Text style={styles.colDescansoNombre}>{item.nombre_persona}</Text>
+              <Text style={styles.colDescansoFecha}>{item.fecha_turno}</Text>
+              <Text style={styles.colDescansoTipo}>{item.empleado_id ? 'Planilla / Formal' : 'Temporal'}</Text>
+              <Text style={styles.colDescansoEstado}>Descanso</Text>
             </View>
           ))}
         </View>
       ) : (
-        <Text style={styles.emptyText}>No hay personal registrado en descanso para esta fecha.</Text>
+        <Text style={styles.emptyText}>No hay personal registrado en descanso para este período.</Text>
       )}
 
       {/* SECCIÓN 2: VACACIONES ACTIVAS */}
@@ -145,20 +167,26 @@ const DocumentoAusencias = ({ fecha, descansos, vacaciones, logoUrl }) => (
       {vacaciones.length > 0 ? (
         <View style={styles.table}>
           <View style={[styles.tableRow, styles.tableHeader]}>
-            <Text style={styles.colNombre}>Colaborador</Text>
-            <Text style={styles.colTipo}>Período</Text>
-            <Text style={styles.colDetalle}>Observación</Text>
+            <Text style={styles.colVacNombre}>Colaborador</Text>
+            <Text style={styles.colVacPeriodo}>Período ({'Días'})</Text>
+            <Text style={styles.colVacDetalle}>Observación</Text>
           </View>
-          {vacaciones.map((v, idx) => (
-            <View style={[styles.tableRow, { backgroundColor: idx % 2 === 1 ? '#f0fdf4' : '#ffffff' }]} key={idx}>
-              <Text style={styles.colNombre}>{v.nombre_empleado}</Text>
-              <Text style={styles.colTipo}>{v.fecha_inicio} ({v.dias_tomados} días)</Text>
-              <Text style={styles.colDetalle}>{v.observacion || 'Vacaciones anuales'}</Text>
-            </View>
-          ))}
+          {vacaciones.map((v, idx) => {
+            const rangoVac = v.fecha_fin && v.fecha_fin !== v.fecha_inicio
+              ? `${v.fecha_inicio} al ${v.fecha_fin}`
+              : v.fecha_inicio;
+
+            return (
+              <View style={[styles.tableRow, { backgroundColor: idx % 2 === 1 ? '#f0fdf4' : '#ffffff' }]} key={idx}>
+                <Text style={styles.colVacNombre}>{v.nombre_empleado}</Text>
+                <Text style={styles.colVacPeriodo}>{rangoVac} ({v.dias_tomados}d)</Text>
+                <Text style={styles.colVacDetalle}>{v.observacion || 'Vacaciones anuales'}</Text>
+              </View>
+            );
+          })}
         </View>
       ) : (
-        <Text style={styles.emptyText}>No hay personal en período de vacaciones para esta fecha.</Text>
+        <Text style={styles.emptyText}>No hay personal en período de vacaciones para este período.</Text>
       )}
 
       <Text
@@ -171,17 +199,34 @@ const DocumentoAusencias = ({ fecha, descansos, vacaciones, logoUrl }) => (
 );
 
 export const DescansosVacacionesPDF = ({ 
-  fecha, 
+  fecha,
+  fechaInicio, 
+  fechaFin, 
   descansos = [], 
   vacaciones = [], 
-  logoUrl = 'src/assets/Ranita.jpeg' // Reemplaza con tu ruta local o URL pública
+  logoUrl = 'src/assets/Ranita.jpeg'
 }) => {
-  if (!fecha) return null;
+  const inicio = fechaInicio ?? fecha ?? '';
+  const fin = fechaFin ?? fecha ?? '';
+
+  if (!inicio && !fin) return null;
+
+  const nombreArchivo = inicio && fin && inicio !== fin
+    ? `Descansos_y_Vacaciones_${inicio}_a_${fin}.pdf`
+    : `Descansos_y_Vacaciones_${inicio || fin}.pdf`;
 
   return (
     <PDFDownloadLink
-      document={<DocumentoAusencias fecha={fecha} descansos={descansos} vacaciones={vacaciones} logoUrl={logoUrl} />}
-      fileName={`Descansos_y_Vacaciones_${fecha}.pdf`}
+      document={
+        <DocumentoAusencias
+          fechaInicio={inicio}
+          fechaFin={fin}
+          descansos={descansos}
+          vacaciones={vacaciones}
+          logoUrl={logoUrl}
+        />
+      }
+      fileName={nombreArchivo}
       className="w-full py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl font-bold text-xs transition-colors flex items-center justify-center gap-1.5 shadow-sm"
     >
       {({ loading }) => (loading ? 'Generando PDF...' : 'Descargar PDF de Ausencias')}

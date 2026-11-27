@@ -38,7 +38,8 @@ export const ControlTurnos = ({ empleados: empleadosProp = [] }) => {
   const [tabPdf, setTabPdf] = useState('turnos'); // 'turnos' | 'ausencias'
   const [fechaInicioPdf, setFechaInicioPdf] = useState('');
   const [fechaFinPdf, setFechaFinPdf] = useState('');
-  const [fechaAusenciasPdf, setFechaAusenciasPdf] = useState(hoyStr);
+  const [fechaInicioAusenciasPdf, setFechaInicioAusenciasPdf] = useState(hoyStr);
+  const [fechaFinAusenciasPdf, setFechaFinAusenciasPdf] = useState(hoyStr);
 
   // Estados para la navegación del calendario mensual
   const [fechaActual, setFechaActual] = useState(new Date());
@@ -51,12 +52,20 @@ export const ControlTurnos = ({ empleados: empleadosProp = [] }) => {
   }, []);
 
   const cargarEmpleados = async () => {
-    const { data, error } = await supabase.from('empleados').select('*').order('nombre_completo');
+    const { data, error } = await supabase
+      .from('empleados')
+      .select('*')
+      .eq('activo', true)
+      .order('nombre_completo');
     if (!error && data) setEmpleados(data);
   };
 
   const cargarTemporales = async () => {
-    const { data, error } = await supabase.from('trabajadores_temporales').select('*').order('nombre');
+    const { data, error } = await supabase
+      .from('trabajadores_temporales')
+      .select('*')
+      .eq('activo', true)
+      .order('nombre');
     if (!error && data) setTemporales(data);
   };
 
@@ -68,13 +77,15 @@ export const ControlTurnos = ({ empleados: empleadosProp = [] }) => {
   const cargarVacaciones = async () => {
     const { data, error } = await supabase
       .from('vacaciones_registros')
-      .select('*, empleados(nombre_completo)');
+      .select('*, empleados!inner(nombre_completo, activo)')
+      .eq('empleados.activo', true);
     if (!error && data) setVacaciones(data);
   };
 
   const handleSeleccionarDiaCalendario = (fechaStr) => {
     setFechaTurno(fechaStr);
-    setFechaAusenciasPdf(fechaStr);
+    setFechaInicioAusenciasPdf(fechaStr);
+    setFechaFinAusenciasPdf(fechaStr);
     setPersonaId('');
   };
 
@@ -152,7 +163,7 @@ export const ControlTurnos = ({ empleados: empleadosProp = [] }) => {
     diasCalendario.push(`${anio}-${mesStr}-${diaStr}`);
   }
 
-  // Helper para obtener vacaciones activas en una fecha específica
+  // Helper para obtener vacaciones activas en una fecha específica (calendario)
   const obtenerVacacionesEnFecha = (fechaStr) => {
     if (!fechaStr) return [];
     const consulta = new Date(`${fechaStr}T00:00:00`);
@@ -173,7 +184,50 @@ export const ControlTurnos = ({ empleados: empleadosProp = [] }) => {
       }));
   };
 
-  const idsOcupadosFecha = turnos
+  // Helper para obtener vacaciones que se solapan con un rango de fechas (PDF)
+  const obtenerVacacionesEnRango = (inicioRangoStr, finRangoStr) => {
+    const inicioConsulta = inicioRangoStr ? new Date(`${inicioRangoStr}T00:00:00`) : null;
+    const finConsulta = finRangoStr ? new Date(`${finRangoStr}T00:00:00`) : null;
+
+    return vacaciones
+      .filter((v) => {
+        if (!v.fecha_inicio) return false;
+        const inicioVac = new Date(`${v.fecha_inicio}T00:00:00`);
+        const finVac = new Date(inicioVac);
+        finVac.setDate(inicioVac.getDate() + Math.max(0, Number(v.dias_tomados) - 1));
+
+        if (inicioConsulta && finVac < inicioConsulta) return false;
+        if (finConsulta && inicioVac > finConsulta) return false;
+        return true;
+      })
+      .map((v) => {
+        const inicioVac = new Date(`${v.fecha_inicio}T00:00:00`);
+        const finVac = new Date(inicioVac);
+        finVac.setDate(inicioVac.getDate() + Math.max(0, Number(v.dias_tomados) - 1));
+
+        return {
+          ...v,
+          fecha_fin: finVac.toLocaleDateString('en-CA'),
+          nombre_empleado:
+            v.empleados?.nombre_completo ||
+            empleados.find((e) => e.id === v.empleado_id)?.nombre_completo ||
+            'Empleado registrado',
+        };
+      })
+      .sort((a, b) => a.fecha_inicio.localeCompare(b.fecha_inicio));
+  };
+
+  // Filtramos turnos y descansos para mostrar únicamente colaboradores y temporales activos
+  const idsEmpleadosActivos = new Set(empleados.map((e) => String(e.id)));
+  const idsTemporalesActivos = new Set(temporales.map((t) => String(t.id)));
+
+  const turnosActivos = turnos.filter((t) => {
+    if (t.empleado_id) return idsEmpleadosActivos.has(String(t.empleado_id));
+    if (t.temporal_id) return idsTemporalesActivos.has(String(t.temporal_id));
+    return true;
+  });
+
+  const idsOcupadosFecha = turnosActivos
     .filter(t => t.fecha_turno === fechaTurno)
     .map(t => String(t.empleado_id || t.temporal_id));
 
@@ -186,18 +240,27 @@ export const ControlTurnos = ({ empleados: empleadosProp = [] }) => {
 
   const temporalesDisponibles = temporales.filter(temp => !idsOcupadosFecha.includes(String(temp.id)));
 
-  // Filtrado para PDFs
-  const descansosDelDiaPdf = turnos.filter(
-    (t) => t.tipo_jornada === 'Descanso' && t.fecha_turno === fechaAusenciasPdf
-  );
-  const vacacionesDelDiaPdf = obtenerVacacionesEnFecha(fechaAusenciasPdf);
+  // Filtrado por rango para PDFs de Descansos y Vacaciones
+  const descansosEnRangoPdf = turnosActivos
+    .filter(
+      (t) =>
+        t.tipo_jornada === 'Descanso' &&
+        (!fechaInicioAusenciasPdf || t.fecha_turno >= fechaInicioAusenciasPdf) &&
+        (!fechaFinAusenciasPdf || t.fecha_turno <= fechaFinAusenciasPdf)
+    )
+    .sort((a, b) => a.fecha_turno.localeCompare(b.fecha_turno));
 
-  const proximosDescansos = turnos
+  const vacacionesEnRangoPdf = obtenerVacacionesEnRango(
+    fechaInicioAusenciasPdf,
+    fechaFinAusenciasPdf
+  );
+
+  const proximosDescansos = turnosActivos
     .filter(t => t.tipo_jornada === 'Descanso' && t.fecha_turno >= hoyStr)
     .sort((a, b) => a.fecha_turno.localeCompare(b.fecha_turno));
 
   const mesActualPrefix = `${anio}-${String(mes + 1).padStart(2, '0')}`;
-  const registrosMesActual = turnos.filter(t => t.fecha_turno.startsWith(mesActualPrefix)).length;
+  const registrosMesActual = turnosActivos.filter(t => t.fecha_turno.startsWith(mesActualPrefix)).length;
 
   return (
     <div className="w-screen relative left-1/2 -translate-x-1/2 px-4 sm:px-8 py-6">
@@ -277,7 +340,7 @@ export const ControlTurnos = ({ empleados: empleadosProp = [] }) => {
               }
 
               const diaNumero = Number(fechaStr.split('-')[2]);
-              const turnosDelDia = turnos.filter(t => t.fecha_turno === fechaStr);
+              const turnosDelDia = turnosActivos.filter(t => t.fecha_turno === fechaStr);
               const vacsDelDia = obtenerVacacionesEnFecha(fechaStr);
               const esHoy = fechaStr === hoyStr;
               const esSeleccionado = fechaStr === fechaTurno;
@@ -323,53 +386,53 @@ export const ControlTurnos = ({ empleados: empleadosProp = [] }) => {
                   </div>
 
                   <div className="space-y-1 max-h-[84px] overflow-y-auto pr-0.5">
-  {/* Tarjetas de Vacaciones Activas */}
-  {vacsDelDia.map((v) => (
-    <div
-      key={`vac-${v.id}-${fechaStr}`}
-      className="px-1.5 py-1 rounded-md text-[10px] border-l-2 bg-sky-50 dark:bg-sky-950/60 text-sky-900 dark:text-sky-200 border-sky-500"
-      title={`${v.nombre_empleado} — Vacaciones (${v.observacion || 'Período anual'})`}
-    >
-      <div className="truncate leading-tight">
-        <span className="font-bold block truncate">{v.nombre_empleado}</span>
-        <span className="text-[9px] opacity-80">🏖️ Vacaciones</span>
-      </div>
-    </div>
-  ))}
+                    {/* Tarjetas de Vacaciones Activas */}
+                    {vacsDelDia.map((v) => (
+                      <div
+                        key={`vac-${v.id}-${fechaStr}`}
+                        className="px-1.5 py-1 rounded-md text-[10px] border-l-2 bg-sky-50 dark:bg-sky-950/60 text-sky-900 dark:text-sky-200 border-sky-500"
+                        title={`${v.nombre_empleado} — Vacaciones (${v.observacion || 'Período anual'})`}
+                      >
+                        <div className="truncate leading-tight">
+                          <span className="font-bold block truncate">{v.nombre_empleado}</span>
+                          <span className="text-[9px] opacity-80">🏖️ Vacaciones</span>
+                        </div>
+                      </div>
+                    ))}
 
-              {/* Tarjetas de Turnos y Descansos */}
-              {turnosDelDia.map((t) => {
-                const esDescanso = t.tipo_jornada === 'Descanso';
-                return (
-                  <div
-                    key={t.id}
-                    className={`px-1.5 py-1 rounded-md text-[10px] flex items-center justify-between gap-1 border-l-2 ${
-                      esDescanso
-                        ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border-amber-500'
-                        : t.local === 'Local 1'
-                        ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 border-emerald-500'
-                        : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-900 dark:text-indigo-200 border-indigo-500'
-                    }`}
-                    title={`${t.nombre_persona} — ${esDescanso ? 'Descanso' : `${t.local} (${t.tipo_jornada})`}`}
-                  >
-                    <div className="truncate leading-tight">
-                      <span className="font-bold block truncate">{t.nombre_persona}</span>
-                      <span className="text-[9px] opacity-75">
-                        {esDescanso ? 'Descanso' : `${t.local} • ${t.tipo_jornada === 'Tiempo Completo' ? 'TC' : 'MT'}`}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={(e) => handleEliminarTurno(e, t.id)}
-                      className="text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 shrink-0 p-0.5 rounded transition-colors"
-                      title="Remover registro"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </button>
+                    {/* Tarjetas de Turnos y Descansos */}
+                    {turnosDelDia.map((t) => {
+                      const esDescanso = t.tipo_jornada === 'Descanso';
+                      return (
+                        <div
+                          key={t.id}
+                          className={`px-1.5 py-1 rounded-md text-[10px] flex items-center justify-between gap-1 border-l-2 ${
+                            esDescanso
+                              ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border-amber-500'
+                              : t.local === 'Local 1'
+                              ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 border-emerald-500'
+                              : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-900 dark:text-indigo-200 border-indigo-500'
+                          }`}
+                          title={`${t.nombre_persona} — ${esDescanso ? 'Descanso' : `${t.local} (${t.tipo_jornada})`}`}
+                        >
+                          <div className="truncate leading-tight">
+                            <span className="font-bold block truncate">{t.nombre_persona}</span>
+                            <span className="text-[9px] opacity-75">
+                              {esDescanso ? 'Descanso' : `${t.local} • ${t.tipo_jornada === 'Tiempo Completo' ? 'TC' : 'MT'}`}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={(e) => handleEliminarTurno(e, t.id)}
+                            className="text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 shrink-0 p-0.5 rounded transition-colors"
+                            title="Remover registro"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
-                );
-              })}
-            </div>
                 </div>
               );
             })}
@@ -618,40 +681,55 @@ export const ControlTurnos = ({ empleados: empleadosProp = [] }) => {
                 </div>
 
                 <TurnosPDF
-                  turnos={turnos.filter(t => (!fechaInicioPdf || t.fecha_turno >= fechaInicioPdf) && (!fechaFinPdf || t.fecha_turno <= fechaFinPdf))}
+                  turnos={turnosActivos.filter(t => (!fechaInicioPdf || t.fecha_turno >= fechaInicioPdf) && (!fechaFinPdf || t.fecha_turno <= fechaFinPdf))}
                   fechaInicio={fechaInicioPdf}
                   fechaFin={fechaFinPdf}
                 />
               </div>
             ) : (
               <div className="space-y-3">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                    Fecha de Consulta
-                  </label>
-                  <input
-                    type="date"
-                    value={fechaAusenciasPdf}
-                    onChange={(e) => setFechaAusenciasPdf(e.target.value)}
-                    className="w-full p-2 text-xs bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl outline-none"
-                  />
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      Desde
+                    </label>
+                    <input
+                      type="date"
+                      value={fechaInicioAusenciasPdf}
+                      onChange={(e) => setFechaInicioAusenciasPdf(e.target.value)}
+                      className="w-full p-2 text-xs bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      Hasta
+                    </label>
+                    <input
+                      type="date"
+                      value={fechaFinAusenciasPdf}
+                      onChange={(e) => setFechaFinAusenciasPdf(e.target.value)}
+                      className="w-full p-2 text-xs bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl outline-none"
+                    />
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 text-center bg-slate-50 dark:bg-slate-900/70 p-2 rounded-xl border border-slate-100 dark:border-slate-700/60">
                   <div>
                     <span className="text-[10px] uppercase text-slate-400 block">En Descanso</span>
-                    <strong className="text-sm text-amber-600 dark:text-amber-400">{descansosDelDiaPdf.length}</strong>
+                    <strong className="text-sm text-amber-600 dark:text-amber-400">{descansosEnRangoPdf.length}</strong>
                   </div>
                   <div className="border-l border-slate-200 dark:border-slate-700">
                     <span className="text-[10px] uppercase text-slate-400 block">De Vacaciones</span>
-                    <strong className="text-sm text-sky-600 dark:text-sky-400">{vacacionesDelDiaPdf.length}</strong>
+                    <strong className="text-sm text-sky-600 dark:text-sky-400">{vacacionesEnRangoPdf.length}</strong>
                   </div>
                 </div>
 
                 <DescansosVacacionesPDF
-                  fecha={fechaAusenciasPdf}
-                  descansos={descansosDelDiaPdf}
-                  vacaciones={vacacionesDelDiaPdf}
+                  fecha={fechaInicioAusenciasPdf}
+                  fechaInicio={fechaInicioAusenciasPdf}
+                  fechaFin={fechaFinAusenciasPdf}
+                  descansos={descansosEnRangoPdf}
+                  vacaciones={vacacionesEnRangoPdf}
                 />
               </div>
             )}

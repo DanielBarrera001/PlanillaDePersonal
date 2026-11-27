@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabaseClient';
-import { UserPlus, Calendar, PlusCircle, Trash2, Users, Edit3, X, UserCheck, Search, Clock, Camera, Upload, Eye } from 'lucide-react';
+import { 
+  UserPlus, Calendar, PlusCircle, Trash2, Users, Edit3, X, 
+  UserCheck, Search, Eye, UserX, RotateCcw 
+} from 'lucide-react';
 
 const ControlVacacionesEmpleado = ({ empleado }) => {
   const [registros, setRegistros] = useState([]);
@@ -87,39 +90,41 @@ const ControlVacacionesEmpleado = ({ empleado }) => {
         </span>
       </div>
 
-      <form onSubmit={handleRegistrarDias} className="grid grid-cols-1 sm:grid-cols-4 gap-1.5 mb-2 bg-white dark:bg-slate-800 p-2 rounded-lg border border-slate-100 dark:border-slate-700 transition-colors">
-        <input
-          type="number"
-          step="0.5"
-          placeholder="Días"
-          value={diasInput}
-          onChange={(e) => setDiasInput(e.target.value)}
-          required
-          className="p-1.5 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg outline-none dark:text-slate-200 dark:placeholder-slate-500 transition-colors"
-        />
-        <input
-          type="date"
-          value={fechaInicio}
-          onChange={(e) => setFechaInicio(e.target.value)}
-          required
-          className="p-1.5 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg outline-none dark:text-slate-200 transition-colors"
-        />
-        <input
-          type="text"
-          placeholder="Motivo"
-          value={observacion}
-          onChange={(e) => setObservacion(e.target.value)}
-          className="p-1.5 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg outline-none dark:text-slate-200 dark:placeholder-slate-500 transition-colors"
-        />
-        <button
-          type="submit"
-          disabled={guardando}
-          className="bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-bold text-xs py-1.5 px-2 rounded-lg flex items-center justify-center gap-1 transition-colors"
-        >
-          <PlusCircle className="w-3.5 h-3.5" />
-          {guardando ? '...' : 'Anotar'}
-        </button>
-      </form>
+      {empleado.activo !== false && (
+        <form onSubmit={handleRegistrarDias} className="grid grid-cols-1 sm:grid-cols-4 gap-1.5 mb-2 bg-white dark:bg-slate-800 p-2 rounded-lg border border-slate-100 dark:border-slate-700 transition-colors">
+          <input
+            type="number"
+            step="0.5"
+            placeholder="Días"
+            value={diasInput}
+            onChange={(e) => setDiasInput(e.target.value)}
+            required
+            className="p-1.5 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg outline-none dark:text-slate-200 dark:placeholder-slate-500 transition-colors"
+          />
+          <input
+            type="date"
+            value={fechaInicio}
+            onChange={(e) => setFechaInicio(e.target.value)}
+            required
+            className="p-1.5 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg outline-none dark:text-slate-200 transition-colors"
+          />
+          <input
+            type="text"
+            placeholder="Motivo"
+            value={observacion}
+            onChange={(e) => setObservacion(e.target.value)}
+            className="p-1.5 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg outline-none dark:text-slate-200 dark:placeholder-slate-500 transition-colors"
+          />
+          <button
+            type="submit"
+            disabled={guardando}
+            className="bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-bold text-xs py-1.5 px-2 rounded-lg flex items-center justify-center gap-1 transition-colors"
+          >
+            <PlusCircle className="w-3.5 h-3.5" />
+            {guardando ? '...' : 'Anotar'}
+          </button>
+        </form>
+      )}
 
       {registros.length > 0 ? (
         <div className="space-y-1 max-h-28 overflow-y-auto">
@@ -164,8 +169,10 @@ export const GestionEmpleados = ({ empleados = [], onEmpleadoAgregado }) => {
   const [archivoFotoEdicion, setArchivoFotoEdicion] = useState(null);
   const [fotoPrevisualizando, setFotoPrevisualizando] = useState(null); 
   const [busquedaColaborador, setBusquedaColaborador] = useState('');
+  const [filtroEstadoEmpleados, setFiltroEstadoEmpleados] = useState('activos'); // 'activos' | 'inactivos'
 
   const [temporales, setTemporales] = useState([]);
+  const [filtroEstadoTemporales, setFiltroEstadoTemporales] = useState('activos'); // 'activos' | 'inactivos'
   const [formTemporal, setFormTemporal] = useState({ nombre: '', contacto: '', cargo: '', foto_url: '' });
   const [archivoFotoTemporal, setArchivoFotoTemporal] = useState(null);
   const [guardandoTemporal, setGuardandoTemporal] = useState(false);
@@ -178,7 +185,10 @@ export const GestionEmpleados = ({ empleados = [], onEmpleadoAgregado }) => {
   }, []);
 
   const cargarTemporales = async () => {
-    const { data, error } = await supabase.from('trabajadores_temporales').select('*').order('created_at', { ascending: false });
+    const { data, error } = await supabase
+      .from('trabajadores_temporales')
+      .select('*')
+      .order('created_at', { ascending: false });
     if (!error && data) setTemporales(data);
   };
 
@@ -234,7 +244,12 @@ export const GestionEmpleados = ({ empleados = [], onEmpleadoAgregado }) => {
     try {
       let urlFotoFinal = formulario.foto_url;
       if (archivoFoto) urlFotoFinal = await subirImagenAStorage(archivoFoto);
-      const { error } = await supabase.from('empleados').insert([{ ...formulario, salario_base: salarioFijo, foto_url: urlFotoFinal }]);
+      const { error } = await supabase.from('empleados').insert([{ 
+        ...formulario, 
+        salario_base: salarioFijo, 
+        foto_url: urlFotoFinal,
+        activo: true 
+      }]);
       if (error) throw error;
       alert('Colaborador registrado exitosamente');
       setFormulario({ nombre_completo: '', dui: '', cargo: '', tipo_empleado: 'planilla', tipo_jornada: 'Tiempo Completo', fecha_ingreso: '', salario_base: '', foto_url: '' });
@@ -283,11 +298,25 @@ export const GestionEmpleados = ({ empleados = [], onEmpleadoAgregado }) => {
     }
   };
 
-  const handleEliminarEmpleado = async (id, nombre) => {
-    if (!confirm(`¿Estás seguro de eliminar al colaborador "${nombre}"?`)) return;
-    const { error } = await supabase.from('empleados').delete().eq('id', id);
-    if (error) alert('Error al eliminar empleado: ' + error.message);
-    else { alert('Colaborador eliminado correctamente.'); if (onEmpleadoAgregado) onEmpleadoAgregado(); }
+  // --- NUEVO: Habilitar / Deshabilitar Colaborador ---
+  const handleAlternarEstadoEmpleado = async (emp) => {
+    const estadoActual = emp.activo !== false;
+    const nuevoEstado = !estadoActual;
+    const accionTexto = nuevoEstado ? 'habilitar' : 'deshabilitar';
+
+    if (!confirm(`¿Deseas ${accionTexto} al colaborador "${emp.nombre_completo}"?`)) return;
+
+    const { error } = await supabase
+      .from('empleados')
+      .update({ activo: nuevoEstado })
+      .eq('id', emp.id);
+
+    if (error) {
+      alert(`Error al ${accionTexto} colaborador: ` + error.message);
+    } else {
+      if (empleadoEditando === emp.id && !nuevoEstado) setEmpleadoEditando(null);
+      if (onEmpleadoAgregado) onEmpleadoAgregado();
+    }
   };
 
   const handleGuardarTemporal = async (e) => {
@@ -299,7 +328,11 @@ export const GestionEmpleados = ({ empleados = [], onEmpleadoAgregado }) => {
     try {
       let urlFotoFinal = formTemporal.foto_url;
       if (archivoFotoTemporal) urlFotoFinal = await subirImagenAStorage(archivoFotoTemporal);
-      const { error } = await supabase.from('trabajadores_temporales').insert([{ ...formTemporal, foto_url: urlFotoFinal }]);
+      const { error } = await supabase.from('trabajadores_temporales').insert([{ 
+        ...formTemporal, 
+        foto_url: urlFotoFinal,
+        activo: true 
+      }]);
       if (error) throw error;
       alert('Trabajador temporal registrado con éxito');
       setFormTemporal({ nombre: '', contacto: '', cargo: '', foto_url: '' });
@@ -341,15 +374,50 @@ export const GestionEmpleados = ({ empleados = [], onEmpleadoAgregado }) => {
     }
   };
 
-  const handleEliminarTemporal = async (id, nombre) => {
-    if (!confirm(`¿Deseas eliminar al trabajador temporal "${nombre}"?`)) return;
-    const { error } = await supabase.from('trabajadores_temporales').delete().eq('id', id);
-    if (!error) cargarTemporales();
+  // --- NUEVO: Habilitar / Deshabilitar Trabajador Temporal ---
+  const handleAlternarEstadoTemporal = async (temp) => {
+    const estadoActual = temp.activo !== false;
+    const nuevoEstado = !estadoActual;
+    const accionTexto = nuevoEstado ? 'habilitar' : 'deshabilitar';
+
+    if (!confirm(`¿Deseas ${accionTexto} al trabajador temporal "${temp.nombre}"?`)) return;
+
+    const { error } = await supabase
+      .from('trabajadores_temporales')
+      .update({ activo: nuevoEstado })
+      .eq('id', temp.id);
+
+    if (error) {
+      alert(`Error al ${accionTexto} trabajador temporal: ` + error.message);
+    } else {
+      if (temporalEditando === temp.id && !nuevoEstado) setTemporalEditando(null);
+      cargarTemporales();
+    }
   };
 
+  // Contadores y filtros por estado
+  const empleadosActivosCount = empleados.filter(e => e.activo !== false).length;
+  const empleadosInactivosCount = empleados.filter(e => e.activo === false).length;
+
   const empleadosFiltrados = empleados.filter((emp) => {
+    const estaActivo = emp.activo !== false;
+    const coincideEstado = filtroEstadoEmpleados === 'activos' ? estaActivo : !estaActivo;
+    if (!coincideEstado) return false;
+
     const query = busquedaColaborador.toLowerCase();
-    return emp.nombre_completo?.toLowerCase().includes(query) || emp.dui?.toLowerCase().includes(query) || emp.cargo?.toLowerCase().includes(query);
+    return (
+      emp.nombre_completo?.toLowerCase().includes(query) ||
+      emp.dui?.toLowerCase().includes(query) ||
+      emp.cargo?.toLowerCase().includes(query)
+    );
+  });
+
+  const temporalesActivosCount = temporales.filter(t => t.activo !== false).length;
+  const temporalesInactivosCount = temporales.filter(t => t.activo === false).length;
+
+  const temporalesFiltrados = temporales.filter((temp) => {
+    const estaActivo = temp.activo !== false;
+    return filtroEstadoTemporales === 'activos' ? estaActivo : !estaActivo;
   });
 
   return (
@@ -458,8 +526,34 @@ export const GestionEmpleados = ({ empleados = [], onEmpleadoAgregado }) => {
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-4">
               <h3 className="text-xl font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
                 <Users className="w-5 h-5 text-emerald-600 dark:text-emerald-500" />
-                Colaboradores Registrados ({empleadosFiltrados.length}{empleadosFiltrados.length !== empleados.length ? ` de ${empleados.length}` : ''})
+                Colaboradores ({empleadosFiltrados.length})
               </h3>
+
+              {/* Pestañas Activos / Deshabilitados */}
+              <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200/70 dark:border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => setFiltroEstadoEmpleados('activos')}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                    filtroEstadoEmpleados === 'activos'
+                      ? 'bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-400 shadow-2xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-700'
+                  }`}
+                >
+                  Activos ({empleadosActivosCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFiltroEstadoEmpleados('inactivos')}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                    filtroEstadoEmpleados === 'inactivos'
+                      ? 'bg-white dark:bg-slate-700 text-rose-600 dark:text-rose-400 shadow-2xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-700'
+                  }`}
+                >
+                  Deshabilitados ({empleadosInactivosCount})
+                </button>
+              </div>
             </div>
 
             <div className="relative mb-4">
@@ -547,60 +641,114 @@ export const GestionEmpleados = ({ empleados = [], onEmpleadoAgregado }) => {
 
             {empleadosFiltrados.length > 0 ? (
               <div className="space-y-4 max-h-[600px] overflow-y-auto pr-1">
-                {empleadosFiltrados.map((emp) => (
-                  <div key={emp.id} className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/50 shadow-xs transition-colors">
-                    <div className="flex justify-between items-start gap-3 mb-2">
-                      <div className="flex items-center gap-3">
-                        {emp.foto_url ? (
-                          <div className="relative group cursor-pointer shrink-0" onClick={() => setFotoPrevisualizando({ url: emp.foto_url, nombre: emp.nombre_completo })} title="Ver fotografía en grande">
-                            <img src={emp.foto_url} alt={emp.nombre_completo} className="w-12 h-12 rounded-full object-cover border-2 border-emerald-500 dark:border-emerald-400 shadow-2xs group-hover:opacity-90 transition-opacity" />
-                            <div className="absolute inset-0 bg-black/40 rounded-full opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                              <Eye className="w-4 h-4 text-white" />
+                {empleadosFiltrados.map((emp) => {
+                  const estaActivo = emp.activo !== false;
+                  return (
+                    <div
+                      key={emp.id}
+                      className={`p-4 rounded-xl border shadow-xs transition-all ${
+                        estaActivo
+                          ? 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/50'
+                          : 'border-dashed border-rose-300 dark:border-rose-800/60 bg-slate-50/70 dark:bg-slate-900/60 opacity-85'
+                      }`}
+                    >
+                      <div className="flex justify-between items-start gap-3 mb-2">
+                        <div className="flex items-center gap-3">
+                          {emp.foto_url ? (
+                            <div className="relative group cursor-pointer shrink-0" onClick={() => setFotoPrevisualizando({ url: emp.foto_url, nombre: emp.nombre_completo })} title="Ver fotografía en grande">
+                              <img
+                                src={emp.foto_url}
+                                alt={emp.nombre_completo}
+                                className={`w-12 h-12 rounded-full object-cover border-2 shadow-2xs group-hover:opacity-90 transition-opacity ${
+                                  estaActivo ? 'border-emerald-500 dark:border-emerald-400' : 'border-slate-400 grayscale'
+                                }`}
+                              />
+                              <div className="absolute inset-0 bg-black/40 rounded-full opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                                <Eye className="w-4 h-4 text-white" />
+                              </div>
                             </div>
+                          ) : (
+                            <div className={`w-12 h-12 rounded-full flex items-center justify-center font-bold text-sm shrink-0 border ${
+                              estaActivo
+                                ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30'
+                                : 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-600'
+                            }`}>
+                              {emp.nombre_completo ? emp.nombre_completo.charAt(0).toUpperCase() : 'U'}
+                            </div>
+                          )}
+                          <div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <h4 className="font-bold text-slate-800 dark:text-slate-200 text-sm">{emp.nombre_completo}</h4>
+                              {!estaActivo && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-400">
+                                  Deshabilitado
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">DUI: {emp.dui} | Cargo: <span className="font-medium text-slate-700 dark:text-slate-300">{emp.cargo}</span></p>
                           </div>
-                        ) : (
-                          <div className="w-12 h-12 rounded-full bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 flex items-center justify-center font-bold text-sm shrink-0 border border-emerald-200 dark:border-emerald-500/30">
-                            {emp.nombre_completo ? emp.nombre_completo.charAt(0).toUpperCase() : 'U'}
+                        </div>
+
+                        <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            emp.tipo_empleado === 'honorarios' ? 'bg-amber-100 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400' : 'bg-emerald-100 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                          }`}>
+                            {emp.tipo_empleado === 'honorarios' ? 'Honorarios' : 'Planilla'}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
+                            {emp.tipo_jornada || 'Tiempo Completo'}
+                          </span>
+                          <div className="flex items-center gap-1 border-l pl-2 border-slate-200 dark:border-slate-700">
+                            {estaActivo && (
+                              <button
+                                type="button"
+                                onClick={() => iniciarEdicion(emp)}
+                                className="p-1.5 bg-slate-100 dark:bg-slate-700/50 text-slate-600 dark:text-slate-400 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 hover:text-emerald-700 dark:hover:text-emerald-400 rounded-lg transition-colors"
+                                title="Editar"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleAlternarEstadoEmpleado(emp)}
+                              className={`p-1.5 rounded-lg transition-colors flex items-center gap-1 text-[11px] font-bold ${
+                                estaActivo
+                                  ? 'bg-slate-100 dark:bg-slate-700/50 text-rose-500 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-500/20'
+                                  : 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-200 dark:hover:bg-emerald-500/30 px-2.5'
+                              }`}
+                              title={estaActivo ? 'Deshabilitar colaborador' : 'Habilitar colaborador'}
+                            >
+                              {estaActivo ? (
+                                <UserX className="w-3.5 h-3.5" />
+                              ) : (
+                                <>
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                  <span>Habilitar</span>
+                                </>
+                              )}
+                            </button>
                           </div>
-                        )}
-                        <div>
-                          <h4 className="font-bold text-slate-800 dark:text-slate-200 text-sm">{emp.nombre_completo}</h4>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400">DUI: {emp.dui} | Cargo: <span className="font-medium text-slate-700 dark:text-slate-300">{emp.cargo}</span></p>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5 flex-wrap justify-end">
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          emp.tipo_empleado === 'honorarios' ? 'bg-amber-100 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400' : 'bg-emerald-100 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-                        }`}>
-                          {emp.tipo_empleado === 'honorarios' ? 'Honorarios' : 'Planilla'}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
-                          {emp.tipo_jornada || 'Tiempo Completo'}
-                        </span>
-                        <div className="flex items-center gap-1 border-l pl-2 border-slate-200 dark:border-slate-700">
-                          <button type="button" onClick={() => iniciarEdicion(emp)} className="p-1.5 bg-slate-100 dark:bg-slate-700/50 text-slate-600 dark:text-slate-400 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 hover:text-emerald-700 dark:hover:text-emerald-400 rounded-lg transition-colors" title="Editar">
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          <button type="button" onClick={() => handleEliminarEmpleado(emp.id, emp.nombre_completo)} className="p-1.5 bg-slate-100 dark:bg-slate-700/50 text-rose-500 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-500/20 hover:text-rose-700 dark:hover:text-rose-400 rounded-lg transition-colors" title="Eliminar">
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                      <div className="flex justify-between items-center text-xs text-slate-500 dark:text-slate-400 mb-1">
+                        <span>Ingreso: <strong className="text-slate-700 dark:text-slate-300">{emp.fecha_ingreso}</strong></span>
+                        <span className="text-sm font-extrabold text-slate-700 dark:text-slate-200">${Number(emp.salario_base || 0).toFixed(2)}/m</span>
                       </div>
-                    </div>
 
-                    <div className="flex justify-between items-center text-xs text-slate-500 dark:text-slate-400 mb-1">
-                      <span>Ingreso: <strong className="text-slate-700 dark:text-slate-300">{emp.fecha_ingreso}</strong></span>
-                      <span className="text-sm font-extrabold text-slate-700 dark:text-slate-200">${Number(emp.salario_base || 0).toFixed(2)}/m</span>
+                      <ControlVacacionesEmpleado empleado={emp} />
                     </div>
-
-                    <ControlVacacionesEmpleado empleado={emp} />
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <p className="text-center text-slate-400 dark:text-slate-500 py-6 text-sm">
-                {empleados.length === 0 ? 'No hay colaboradores registrados todavía.' : 'No se encontraron colaboradores con esa búsqueda.'}
+                {filtroEstadoEmpleados === 'inactivos'
+                  ? 'No hay colaboradores deshabilitados.'
+                  : empleados.length === 0
+                  ? 'No hay colaboradores registrados todavía.'
+                  : 'No se encontraron colaboradores con esa búsqueda.'}
               </p>
             )}
           </div>
@@ -643,10 +791,38 @@ export const GestionEmpleados = ({ empleados = [], onEmpleadoAgregado }) => {
           </div>
 
           <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 transition-colors duration-200">
-            <h3 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-4 flex items-center gap-2">
-              <Users className="w-5 h-5 text-amber-600 dark:text-amber-500" />
-              Trabajadores Temporales ({temporales.length})
-            </h3>
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-4">
+              <h3 className="text-xl font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                <Users className="w-5 h-5 text-amber-600 dark:text-amber-500" />
+                Temporales ({temporalesFiltrados.length})
+              </h3>
+
+              {/* Pestañas Activos / Deshabilitados */}
+              <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200/70 dark:border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => setFiltroEstadoTemporales('activos')}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                    filtroEstadoTemporales === 'activos'
+                      ? 'bg-white dark:bg-slate-700 text-amber-700 dark:text-amber-400 shadow-2xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-700'
+                  }`}
+                >
+                  Activos ({temporalesActivosCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFiltroEstadoTemporales('inactivos')}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                    filtroEstadoTemporales === 'inactivos'
+                      ? 'bg-white dark:bg-slate-700 text-rose-600 dark:text-rose-400 shadow-2xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-700'
+                  }`}
+                >
+                  Deshabilitados ({temporalesInactivosCount})
+                </button>
+              </div>
+            </div>
 
             {temporalEditando && (
               <div className="mb-6 p-4 bg-amber-50/70 dark:bg-amber-900/20 border-2 border-amber-300 dark:border-amber-700/50 rounded-2xl shadow-sm transition-all">
@@ -687,42 +863,96 @@ export const GestionEmpleados = ({ empleados = [], onEmpleadoAgregado }) => {
               </div>
             )}
 
-            {temporales.length > 0 ? (
+            {temporalesFiltrados.length > 0 ? (
               <div className="space-y-3 max-h-[600px] overflow-y-auto pr-1">
-                {temporales.map((temp) => (
-                  <div key={temp.id} className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/50 shadow-xs flex justify-between items-center transition-colors">
-                    <div className="flex items-center gap-3">
-                      {temp.foto_url ? (
-                        <div className="relative group cursor-pointer shrink-0" onClick={() => setFotoPrevisualizando({ url: temp.foto_url, nombre: temp.nombre })} title="Ver fotografía en grande">
-                          <img src={temp.foto_url} alt={temp.nombre} className="w-12 h-12 rounded-full object-cover border-2 border-amber-500 dark:border-amber-400 shadow-2xs group-hover:opacity-90 transition-opacity" />
-                          <div className="absolute inset-0 bg-black/40 rounded-full opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                            <Eye className="w-4 h-4 text-white" />
+                {temporalesFiltrados.map((temp) => {
+                  const estaActivo = temp.activo !== false;
+                  return (
+                    <div
+                      key={temp.id}
+                      className={`p-4 rounded-xl border shadow-xs flex justify-between items-center transition-all ${
+                        estaActivo
+                          ? 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/50'
+                          : 'border-dashed border-rose-300 dark:border-rose-800/60 bg-slate-50/70 dark:bg-slate-900/60 opacity-85'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        {temp.foto_url ? (
+                          <div className="relative group cursor-pointer shrink-0" onClick={() => setFotoPrevisualizando({ url: temp.foto_url, nombre: temp.nombre })} title="Ver fotografía en grande">
+                            <img
+                              src={temp.foto_url}
+                              alt={temp.nombre}
+                              className={`w-12 h-12 rounded-full object-cover border-2 shadow-2xs group-hover:opacity-90 transition-opacity ${
+                                estaActivo ? 'border-amber-500 dark:border-amber-400' : 'border-slate-400 grayscale'
+                              }`}
+                            />
+                            <div className="absolute inset-0 bg-black/40 rounded-full opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                              <Eye className="w-4 h-4 text-white" />
+                            </div>
                           </div>
+                        ) : (
+                          <div className={`w-12 h-12 rounded-full flex items-center justify-center font-bold text-sm shrink-0 border ${
+                            estaActivo
+                              ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/30'
+                              : 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-600'
+                          }`}>
+                            {temp.nombre ? temp.nombre.charAt(0).toUpperCase() : 'T'}
+                          </div>
+                        )}
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h4 className="font-bold text-slate-800 dark:text-slate-200 text-sm">{temp.nombre}</h4>
+                            {!estaActivo && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-400">
+                                Deshabilitado
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">Cargo: <span className="font-medium text-slate-700 dark:text-slate-300">{temp.cargo}</span></p>
+                          <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">Tel: {temp.contacto}</p>
                         </div>
-                      ) : (
-                        <div className="w-12 h-12 rounded-full bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-400 flex items-center justify-center font-bold text-sm shrink-0 border border-amber-200 dark:border-amber-500/30">
-                          {temp.nombre ? temp.nombre.charAt(0).toUpperCase() : 'T'}
-                        </div>
-                      )}
-                      <div>
-                        <h4 className="font-bold text-slate-800 dark:text-slate-200 text-sm">{temp.nombre}</h4>
-                        <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">Cargo: <span className="font-medium text-slate-700 dark:text-slate-300">{temp.cargo}</span></p>
-                        <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">Tel: {temp.contacto}</p>
+                      </div>
+                      <div className="flex items-center gap-1 border-l pl-2 border-slate-200 dark:border-slate-700">
+                        {estaActivo && (
+                          <button
+                            type="button"
+                            onClick={() => iniciarEdicionTemporal(temp)}
+                            className="p-2 bg-slate-100 dark:bg-slate-700/50 text-slate-600 dark:text-slate-400 hover:bg-amber-100 dark:hover:bg-amber-500/20 hover:text-amber-700 dark:hover:text-amber-400 rounded-xl transition-colors"
+                            title="Editar trabajador temporal"
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleAlternarEstadoTemporal(temp)}
+                          className={`p-2 rounded-xl transition-colors flex items-center gap-1 text-xs font-bold ${
+                            estaActivo
+                              ? 'bg-slate-100 dark:bg-slate-700/50 text-rose-500 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-500/20'
+                              : 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-200 dark:hover:bg-emerald-500/30 px-2.5'
+                          }`}
+                          title={estaActivo ? 'Deshabilitar trabajador temporal' : 'Habilitar trabajador temporal'}
+                        >
+                          {estaActivo ? (
+                            <UserX className="w-4 h-4" />
+                          ) : (
+                            <>
+                              <RotateCcw className="w-4 h-4" />
+                              <span>Habilitar</span>
+                            </>
+                          )}
+                        </button>
                       </div>
                     </div>
-                    <div className="flex items-center gap-1 border-l pl-2 border-slate-200 dark:border-slate-700">
-                      <button type="button" onClick={() => iniciarEdicionTemporal(temp)} className="p-2 bg-slate-100 dark:bg-slate-700/50 text-slate-600 dark:text-slate-400 hover:bg-amber-100 dark:hover:bg-amber-500/20 hover:text-amber-700 dark:hover:text-amber-400 rounded-xl transition-colors" title="Editar trabajador temporal">
-                        <Edit3 className="w-4 h-4" />
-                      </button>
-                      <button type="button" onClick={() => handleEliminarTemporal(temp.id, temp.nombre)} className="p-2 bg-slate-100 dark:bg-slate-700/50 text-rose-500 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-500/20 hover:text-rose-700 dark:hover:text-rose-400 rounded-xl transition-colors" title="Eliminar trabajador temporal">
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             ) : (
-              <p className="text-center text-slate-400 dark:text-slate-500 py-6 text-sm">No hay trabajadores temporales registrados.</p>
+              <p className="text-center text-slate-400 dark:text-slate-500 py-6 text-sm">
+                {filtroEstadoTemporales === 'inactivos'
+                  ? 'No hay trabajadores temporales deshabilitados.'
+                  : 'No hay trabajadores temporales registrados.'}
+              </p>
             )}
           </div>
         </div>
